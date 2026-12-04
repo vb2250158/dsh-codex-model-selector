@@ -1,3 +1,10 @@
+## 0.1.19 (2026-12-04)
+
+- “更多模型”按提供商和模型分为左右两栏，支持悬停预览、点按和键盘切换。
+- Browse More models in two columns, with provider previews on hover and navigation by click, tap, or keyboard.
+- 角色详情可复用模型选择器和推理档位。品牌资产插件可为提供商和模型提供 Logo。
+- Bot details reuse the shared model and reasoning picker. Companion plugins can supply provider and model logos.
+
 ## 0.1.18 (2026-10-30)
 
 - Add a public catalog picker for independent plugin settings, sharing the chat model chooser, recent models, search, provider groups, and locale. Selection returns to the caller without changing the chat model.

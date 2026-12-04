@@ -59,6 +59,19 @@
   white-space: nowrap;
 }
 
+.triggerPrefix {
+  flex: none;
+}
+
+.labeledTrigger {
+  width: 100%;
+  max-width: 100%;
+}
+
+.labeledTrigger .chevron {
+  margin-inline-start: auto;
+}
+
 .triggerFast {
   flex: 0 0 auto;
   color: var(--dsw-alias-label-primary);
@@ -177,20 +190,57 @@
   overflow-y: auto;
 }
 
-.group + .group {
-  margin-top: 4px;
+.catalogMenu {
+  width: min(500px, calc(100vw - 32px));
+  max-width: 100%;
 }
 
-.groupTitle {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 5px 8px 3px;
-  background: var(--dsw-specific-menu);
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
-  font-weight: 500;
+.catalog {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 4px;
+  height: 264px;
+  min-height: 0;
+}
+
+.providers {
+  min-height: 0;
+  overflow-y: auto;
+  padding-inline-end: 4px;
+  border-inline-end: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.catalog .option {
+  width: 100%;
+  min-width: 0;
+}
+
+.provider {
+  justify-content: space-between;
+}
+
+.provider .modelName {
+  flex: 1;
+}
+
+.brand {
+  display: grid;
+  place-items: center;
+  flex: 0 0 16px;
+}
+
+.provider svg {
+  flex: none;
+}
+
+.provider > svg,
+.labeledTrigger .chevron {
+  width: 12px;
+  height: 12px;
+}
+
+.provider[aria-current="true"] {
+  background: var(--dsw-alias-interactive-bg-active);
 }
 
 .option {
@@ -319,7 +369,7 @@
 .fastButton[aria-pressed="true"] { color: var(--dsw-alias-brand-primary); }
 .fastButton:disabled { opacity: .35; cursor: default; }
 
-.modelHeading { flex-direction: column; gap: 0; justify-self: center; width: fit-content; max-width: 100%; min-width: 0; padding: 2px 6px; min-height: 44px; border-radius: 6px; }
+.modelHeading { grid-column: 2; flex-direction: column; gap: 0; justify-self: center; width: fit-content; max-width: 100%; min-width: 0; padding: 2px 6px; min-height: 44px; border-radius: 6px; }
 .modelHeading:hover:not(:disabled),
 .modelHeading:focus-visible { background: var(--dsw-alias-interactive-bg-hover); }
 .modelHeading:active:not(:disabled) { background: var(--dsw-alias-interactive-bg-active); }

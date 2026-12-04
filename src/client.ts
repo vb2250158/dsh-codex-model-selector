@@ -1,4 +1,4 @@
-export type { CatalogPickerProps, IndependentPickerProps, ModelPickerService } from './model-picker-types.js'
+export type { CatalogPickerProps, IndependentPickerProps, ModelBrandProps, ModelPickerService } from './model-picker-types.js'
 /** Replace only the composer model seat and reuse the official directory. */
 import { createModelPickerService } from './model-picker-service.tsx'
 import { ModelSelect } from './ModelSelect.tsx'
@@ -16,10 +16,11 @@ export function apply(ctx) {
   ctx.effect(() => () => recents.dispose())
   ctx.effect(() => ctx.locale.register('codex-model-selector', recentLocales))
   const recentText = ctx.locale.bind('codex-model-selector')
-  ctx.effect(() => ctx.provide('modelPickers', createModelPickerService(ctx, recents, recentText)))
+  const { brands, ...modelPickers } = createModelPickerService(ctx, recents, recentText)
+  ctx.effect(() => ctx.provide('modelPickers', modelPickers))
   ctx.slots.inject('settings.model-redirect.picker', () => ctx.slots.register({
     name: 'settings.model-redirect.picker', locale: 'model',
-    inject: () => ({ recents, recentText }),
+    inject: () => ({ recents, recentText, brands }),
   }, SettingsModelPicker))
   ctx.effect(() => {
     const style = document.createElement('style')
@@ -37,7 +38,7 @@ export function apply(ctx) {
       const available = ctx.sessions.subagentAddress(sessionId) === undefined
       const speed = () => ctx.slots.entries('conversation.input.right').find(entry => entry.options.id === 'codex-speed' && entry.inject)?.inject(sessionId)
       return {
-        recents, recentText,
+        recents, recentText, brands,
         available,
         loadSpeed: async () => speed()?.loadSpeed?.() ?? { visible: false, tier: 'standard' },
         setSpeed: async tier => speed()?.setSpeed?.(tier) ?? false,

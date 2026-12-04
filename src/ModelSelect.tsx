@@ -10,7 +10,7 @@
  */
 import {
   useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
-  type KeyboardEvent, type FocusEvent, type CSSProperties,
+  type KeyboardEvent, type FocusEvent, type CSSProperties, type ComponentType,
 } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
@@ -25,9 +25,18 @@ import type { ModelSelectInjected } from '@deepseek-ai/dsh-client-ui-model-selec
 import css from './ModelSelect.module.css'
 import { routeKey, type RecentModels, type RecentState } from './recent-models.ts'
 import { recentLocales, type RecentText } from './recent-locales.ts'
+import type { ModelBrandProps } from './model-picker-types.js'
 const EMPTY_RECENTS: RecentState = { routes: [], loading: false, unavailable: false }
 const noSubscribe = () => () => {}
 const emptyRecents = () => EMPTY_RECENTS
+const EMPTY_BRAND = { component: null }
+const noBrand = () => EMPTY_BRAND
+
+/** The active brand component is supplied by an optional plugin. */
+export interface ModelBrandSource {
+  subscribe(listener: () => void): () => void
+  getSnapshot(): { component: ComponentType<ModelBrandProps> | null }
+}
 
 /** Which pane the dropdown shows: the two-row root or one drilled-in list. */
 type Pane = 'root' | 'model' | 'all'
@@ -46,9 +55,10 @@ interface EffortChoice {
  * @returns the trigger and, while open, the two-level menu.
  */
 export function ModelSelect(
-  { locked, available, directory, load, select, t, loadSpeed, setSpeed, pickerOnly = false, embedded = false, dialog = false, onOpenChange, recents, recentText = key => recentLocales.zh[key] }:
-  ModelSelectInjected & { locked: boolean; pickerOnly?: boolean; embedded?: boolean; dialog?: boolean; onOpenChange?: (open: boolean) => void; recents?: RecentModels; recentText?: RecentText; loadSpeed?: () => Promise<{ visible: boolean; tier: string }>; setSpeed?: (tier: string) => Promise<boolean> } & PropsLocale<'model'>,
+  { locked, available, directory, load, select, t, loadSpeed, setSpeed, pickerOnly = false, embedded = false, dialog = false, onOpenChange, recents, brands, label, manage, saving = false, independent = false, recentText = key => recentLocales.zh[key] }:
+  ModelSelectInjected & { locked: boolean; pickerOnly?: boolean; embedded?: boolean; dialog?: boolean; onOpenChange?: (open: boolean) => void; recents?: RecentModels; brands?: ModelBrandSource; label?: string; manage?: { label: string; open: () => void }; saving?: boolean; independent?: boolean; recentText?: RecentText; loadSpeed?: () => Promise<{ visible: boolean; tier: string }>; setSpeed?: (tier: string) => Promise<boolean> } & PropsLocale<'model'>,
 ) {
+  const { component: Brand } = useSyncExternalStore(brands?.subscribe ?? noSubscribe, brands?.getSnapshot ?? noBrand)
   const recentState = useSyncExternalStore(recents?.subscribe ?? noSubscribe, recents?.getSnapshot ?? emptyRecents)
   const state = useSyncExternalStore(
     fn => directory.subscribe(fn),
@@ -62,6 +72,8 @@ export function ModelSelect(
   const [effortDraft, setEffortDraft] = useState<number | null>(null)
   const [pane, setPane] = useState<Pane>('root')
   const [searchQuery, setSearchQuery] = useState('')
+  // undefined follows the current route. null selects the dialog's frequent models.
+  const [browsedProvider, setBrowsedProvider] = useState<string | null>()
   const [speed, updateSpeed] = useState<{ visible: boolean; tier: string } | null>(null)
   const [speedBusy, setSpeedBusy] = useState(false)
   const speedRef = useRef(loadSpeed)
@@ -106,6 +118,8 @@ export function ModelSelect(
     return () => { active = false; cleanup() }
   }, [open, floating, available])
   const modelSearchRef = useRef<HTMLInputElement | null>(null)
+  const providerListRef = useRef<HTMLDivElement | null>(null)
+  const modelListRef = useRef<HTMLElement | null>(null)
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
   const id = useId()
 
@@ -140,6 +154,11 @@ export function ModelSelect(
       return models.length === 0 ? [] : [{ ...group, models }]
     })
   }, [deferredSearchQuery, state.groups])
+  const catalogOpen = pane === 'all' || pane === 'model' && recents === undefined
+  const hasFrequentGroup = dialog && deferredSearchQuery === '' && recentChoices.length > 0
+  const showFrequentGroup = hasFrequentGroup && browsedProvider == null
+  const activeGroup = filteredGroups.find(group => group.id === (browsedProvider ?? state.current?.provider))
+    ?? filteredGroups[0]
   const reasoning = currentChoice?.model.reasoning
   const effectiveEffort = state.current?.reasoningEffort ?? reasoning?.defaultEffort
   const effortLabel = reasoning === undefined
@@ -159,7 +178,7 @@ export function ModelSelect(
         label: effort.name,
       })),
     ], [reasoning, t])
-  const busy = state.status === 'selecting'
+  const busy = saving || state.status === 'selecting'
   const effortIndex = Math.max(0, effortChoices.findIndex(choice => choice.effort === effectiveEffort))
   const previewEffortLabel = effortDraft === null ? effortLabel : effortChoices[effortDraft]?.label
 
@@ -197,11 +216,17 @@ export function ModelSelect(
     if (open && !dialog && (pane === 'root' || pane === 'model' && recents !== undefined)) itemRefs.current[0]?.focus()
   }, [open, pane, positioned])
 
+  useLayoutEffect(() => {
+    if (open && catalogOpen) providerListRef.current
+      ?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, catalogOpen, activeGroup?.id, showFrequentGroup])
+
   if (!available) return null
 
   const show = (): void => {
     setPane(dialog ? 'all' : pickerOnly ? 'model' : 'root')
     setSearchQuery('')
+    setBrowsedProvider(undefined)
     setOpen(true)
     reload()
     void recents?.refresh()
@@ -213,8 +238,9 @@ export function ModelSelect(
     if (restoreFocus) queueMicrotask(() => { triggerRef.current?.focus() })
   }
 
-  const moveFocus = (offset: number): void => {
-    const items = itemRefs.current.filter(item => item !== null)
+  const moveFocus = (offset: number, list?: HTMLElement): void => {
+    const items = (list ? Array.from(list.querySelectorAll('button')) : itemRefs.current)
+      .filter(item => item !== null && !item.disabled)
     if (items.length === 0) return
     const active = items.findIndex(item => item === document.activeElement)
     const next = (Math.max(active, 0) + offset + items.length) % items.length
@@ -224,6 +250,10 @@ export function ModelSelect(
   const onRootKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (dialog && open && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(true); return }
     if (event.target === modelSearchRef.current) {
+      if (event.key === 'ArrowDown' && providerListRef.current) {
+        event.preventDefault()
+        providerListRef.current.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus()
+      }
       if (event.key === 'Escape') {
         event.preventDefault()
         if (pane === 'all') setPane('model')
@@ -242,9 +272,25 @@ export function ModelSelect(
     }
     if (!open) return
     if ((event.target as HTMLElement).tagName === 'INPUT') return
+    const providerList = providerListRef.current
+    const modelList = modelListRef.current
+    const inProviders = providerList?.contains(event.target as Node)
+    const inModels = modelList?.contains(event.target as Node)
+    if (event.key === 'ArrowRight' && inProviders) {
+      event.preventDefault()
+      const model = modelList?.querySelector<HTMLButtonElement>('button[aria-checked="true"]:enabled')
+        ?? modelList?.querySelector<HTMLButtonElement>('button:enabled')
+      model?.focus()
+      return
+    }
+    if (event.key === 'ArrowLeft' && inModels) {
+      event.preventDefault()
+      providerList?.querySelector<HTMLButtonElement>('[aria-current="true"]')?.focus()
+      return
+    }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
-      moveFocus(event.key === 'ArrowDown' ? 1 : -1)
+      moveFocus(event.key === 'ArrowDown' ? 1 : -1, (inProviders ? providerList : inModels ? modelList : null) ?? undefined)
     }
   }
 
@@ -275,14 +321,14 @@ export function ModelSelect(
     }
     lastActionRef.current = 'select'
     void select(selection).then(accepted => {
-      if (accepted && !pickerOnly) recents?.recordChoice(selection)
+      if (accepted && !pickerOnly && !independent) recents?.recordChoice(selection)
       settleSelection(accepted)
     })
   }
 
   const chooseEffort = (effort: string | undefined, keepOpen = false): void => {
     if (state.current === null) return
-    if (effectiveEffort === effort) {
+    if ((independent ? state.current.reasoningEffort : effectiveEffort) === effort) {
       if (!keepOpen) close(true)
       return
     }
@@ -320,11 +366,41 @@ export function ModelSelect(
     return (node: HTMLButtonElement | null) => { itemRefs.current[at] = node }
   }
 
+  const mark = (group: { id: string; name: string }, model?: { id: string; name: string }) => Brand && (
+    <span className={css.brand} aria-hidden="true">
+      <Brand provider={group.id} providerName={group.name} model={model?.id} name={model?.name} size={16} />
+    </span>
+  )
+
+  const providerRow = (provider: string | null, name: string, active: boolean) => (
+    <button
+      ref={itemRef()}
+      type="button"
+      role="menuitem"
+      className={clsx(css.option, css.provider)}
+      aria-current={active}
+      aria-controls={`${id}-models`}
+      title={name}
+      key={provider === null ? 'frequent' : `provider:${provider}`}
+      onFocus={() => { setBrowsedProvider(provider) }}
+      onClick={() => { setBrowsedProvider(provider) }}
+      onPointerEnter={event => {
+        if (event.pointerType === 'mouse' && !modelListRef.current?.contains(document.activeElement)) {
+          setBrowsedProvider(provider)
+        }
+      }}
+    >
+      {provider !== null && mark({ id: provider, name })}
+      <span className={css.modelName}>{name}</span>
+      <IconChevronRightOutlineRegular />
+    </button>
+  )
+
   const Surface = dialog ? Modal : MenuSurface
   const menu = (
         <Surface
           {...dialog ? { open, onClose: () => close(true), title: recentText('title'), closeLabel: recentText('close'), contentClassName: css.dialogContent } : { id: `${id}-menu`, role: 'menu', ref: menuRef }}
-          className={dialog ? css.dialog : clsx(css.menu, floating && css.floating)}
+          className={dialog ? css.dialog : clsx(css.menu, floating && css.floating, catalogOpen && css.catalogMenu)}
           style={dialog ? undefined : { maxHeight: menuHeight, ...(floating ? position ?? { visibility: 'hidden' } : {}) }}
           aria-label={t('menu.aria')}
           aria-busy={state.status === 'loading' || busy}
@@ -332,7 +408,7 @@ export function ModelSelect(
           {pane === 'root' && (
             <div className={css.effortCard}>
               <div className={css.cardHeading}>
-                <button type="button" className={css.fastButton} disabled={!speed?.visible || speedBusy || locked} aria-label={speed?.visible ? `快速模式：${speed.tier === 'fast' ? '已开启' : '未开启'}` : '当前模型不支持快速模式'} aria-pressed={speed?.tier === 'fast'} title={speed?.visible ? '快速模式（消耗更多用量）' : '当前模型不支持快速模式'} onClick={() => {
+                {loadSpeed !== undefined && <button type="button" className={css.fastButton} disabled={!speed?.visible || speedBusy || locked} aria-label={speed?.visible ? `快速模式：${speed.tier === 'fast' ? '已开启' : '未开启'}` : '当前模型不支持快速模式'} aria-pressed={speed?.tier === 'fast'} title={speed?.visible ? '快速模式（消耗更多用量）' : '当前模型不支持快速模式'} onClick={() => {
                   if (!speed?.visible || !setSpeed) return
                   setSpeedBusy(true)
                   const tier = speed.tier === 'fast' ? 'standard' : 'fast'
@@ -340,13 +416,13 @@ export function ModelSelect(
                     if (accepted) updateSpeed({ visible: true, tier })
                     else { toastSeq.current += 1; setToast({ seq: toastSeq.current, text: '快速模式切换失败，请重试' }) }
                   }).finally(() => setSpeedBusy(false))
-                }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7l0-8Z" /></svg></button>
+                }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7l0-8Z" /></svg></button>}
                 <button ref={itemRef()} type="button" role="menuitem" aria-label={`${t('menu.model')} ${modelLabel}`} className={css.modelHeading} onClick={() => { setPane('model') }}>
                   {reasoning !== undefined && <span className={css.effortCaption}>{previewEffortLabel}<IconChevronRightOutlineRegular /></span>}
                   <span className={css.modelCaption}>{modelLabel}<IconChevronRightOutlineRegular /></span>
                   {providerLabel !== undefined && <span className={css.providerCaption} title={providerLabel}>{providerLabel}</span>}
                 </button>
-                {reasoning !== undefined && <button type="button" className={css.resetEffort} aria-label={t('effort.providerDefault')} title={t('effort.providerDefault')} disabled={busy || locked} onClick={() => { chooseEffort(reasoning.defaultEffort, true) }}>↺</button>}
+                {reasoning !== undefined && <button type="button" className={css.resetEffort} aria-label={t('effort.providerDefault')} title={t('effort.providerDefault')} disabled={busy || locked} onClick={() => { chooseEffort(independent ? undefined : reasoning.defaultEffort, true) }}>↺</button>}
               </div>
               {reasoning !== undefined && (
                 <div className={css.effortTrack}>
@@ -381,17 +457,18 @@ export function ModelSelect(
                   className={clsx(css.option, selected && css.selected)} key={routeKey({ provider: group.id, model: model.id })}
                   title={`${model.name} · ${group.name}`} disabled={busy || locked}
                   onClick={() => { choose({ provider: group.id, model: model.id }) }}>
+                  {mark(group, model)}
                   <span className={css.optionCopy}><span className={css.modelName}>{model.name}</span><span className={css.providerCaption}>{group.name}</span></span>
                   <span className={css.check}>{selected ? <IconCheckOutlineRegular /> : null}</span>
                 </button>
               })}
               {!recentState.loading && recentChoices.length === 0 && <div className={css.empty}>{recentText('empty')}</div>}
-              <button ref={itemRef()} type="button" role="menuitem" className={css.cell} onClick={() => { setSearchQuery(''); setPane('all') }}>
+              <button ref={itemRef()} type="button" role="menuitem" className={css.cell} onClick={() => { setSearchQuery(''); setBrowsedProvider(undefined); setPane('all') }}>
                 <span className={css.cellLabel}>{recentText('more')}</span><IconChevronRightOutlineRegular />
               </button>
             </div>
           )}
-          {(pane === 'all' || pane === 'model' && recents === undefined) && (
+          {catalogOpen && (
             <>
               {pane === 'all' && !dialog && <button type="button" className={css.cell} onClick={() => { setPane('model') }}>{recentText('back')}</button>}
               {state.status === 'loading' && (
@@ -420,21 +497,21 @@ export function ModelSelect(
                 disabled={busy}
                 onChange={(event) => { setSearchQuery(event.currentTarget.value) }}
               />
-              <div className={clsx(css.groups, 'scrollable')}>
-                {dialog && deferredSearchQuery === '' && recentChoices.length > 0 && <section role="group" aria-label={recentText('frequent')} className={css.group}>
-                  <div className={css.groupTitle}>{recentText('frequent')}</div>
+              {(showFrequentGroup || activeGroup) && <div className={css.catalog}>
+                <div ref={providerListRef} role="group" aria-label={recentText('providers')} className={clsx(css.providers, 'scrollable')}>
+                  {hasFrequentGroup && providerRow(null, recentText('frequent'), showFrequentGroup)}
+                  {filteredGroups.map(group => providerRow(group.id, group.name, !showFrequentGroup && activeGroup?.id === group.id))}
+                </div>
+                {showFrequentGroup ? <section ref={modelListRef} id={`${id}-models`} role="group" aria-label={recentText('frequent')} className={clsx(css.groups, 'scrollable')}>
                   {recentChoices.map(({group, model}) => <button ref={itemRef()} type="button" role="menuitemradio" aria-checked={state.current?.provider === group.id && state.current?.model === model.id} className={css.option} key={routeKey({provider:group.id,model:model.id})} disabled={busy || locked} onClick={() => choose({provider:group.id,model:model.id})}>
+                    {mark(group, model)}
                     <span className={css.optionCopy}><span className={css.modelName}>{model.name}</span><span className={css.providerCaption}>{group.name}</span></span>
                     <span className={css.check}>{state.current?.provider === group.id && state.current?.model === model.id ? <IconCheckOutlineRegular/> : null}</span>
                   </button>)}
-                </section>}
-                {filteredGroups.map((group) => {
-                  const headingId = `${id}-${group.id}`
-                  return (
-                    <section role="group" aria-labelledby={headingId} className={css.group} key={group.id}>
-                      <div className={css.groupTitle} id={headingId}>{group.name}</div>
-                      {group.models.map((model) => {
-                        const selected = state.current?.provider === group.id && state.current.model === model.id
+                </section> : activeGroup && (
+                    <section ref={modelListRef} id={`${id}-models`} role="group" aria-label={activeGroup.name} className={clsx(css.groups, 'scrollable')} key={activeGroup.id}>
+                      {activeGroup.models.map((model) => {
+                        const selected = state.current?.provider === activeGroup.id && state.current.model === model.id
                         return (
                           <button
                             ref={itemRef()}
@@ -445,10 +522,12 @@ export function ModelSelect(
                             key={model.id}
                             title={model.name}
                             disabled={busy || locked}
-                            onClick={() => { choose({ provider: group.id, model: model.id }) }}
+                            onClick={() => { choose({ provider: activeGroup.id, model: model.id }) }}
                           >
+                            {mark(activeGroup, model)}
                             <span className={css.optionCopy}>
                               <span className={css.modelName}>{model.name}</span>
+                              {independent && !pickerOnly && model.description && <span className={css.providerCaption}>{model.description}</span>}
                             </span>
                             <span className={css.check}>
                               {selected ? <IconCheckOutlineRegular /> : null}
@@ -457,15 +536,17 @@ export function ModelSelect(
                         )
                       })}
                     </section>
-                  )
-                })}
-              </div>
+                )}
+              </div>}
               {state.status === 'ready' && choices.length === 0 && (
                 <div className={css.empty}>{t('empty.models')}</div>
               )}
               {state.status === 'ready' && choices.length > 0 && filteredGroups.length === 0 && (
-                <div className={css.empty} role="status">没有匹配的模型。</div>
+                <div className={css.empty} role="status">{recentText('noMatch')}</div>
               )}
+              {manage && <button ref={itemRef()} type="button" role="menuitem" className={css.cell} onClick={() => { close(); manage.open() }}>
+                <span className={css.cellLabel}>{manage.label}</span><IconChevronRightOutlineRegular />
+              </button>}
             </>
           )}
 
@@ -477,7 +558,7 @@ export function ModelSelect(
       <button
         ref={triggerRef}
         type="button"
-        className={css.trigger}
+        className={clsx(css.trigger, label !== undefined && css.labeledTrigger)}
         aria-label={triggerAria}
         aria-haspopup={dialog ? 'dialog' : 'menu'}
         aria-expanded={open}
@@ -493,6 +574,7 @@ export function ModelSelect(
         }}
       >
         {speed?.visible && speed.tier === 'fast' && <svg className={css.triggerFast} data-fast-mode="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7V2Z" /></svg>}
+        {label !== undefined && <span className={css.triggerPrefix}>{label}</span>}
         <span className={css.triggerLabel}>{routeLabel}</span>
         {!pickerOnly && effortLabel !== undefined && <span className={css.triggerEffort}>{effortLabel}</span>}
         <IconChevronDownOutlineRegular className={clsx(css.chevron, open && css.chevronOpen)} />

@@ -15,6 +15,9 @@ export interface IndependentPickerProps {
 /** Caller-owned catalog and selection, with shared search, provider groups, locale and recent models. */
 export interface CatalogPickerProps extends Omit<IndependentPickerProps, 'sessionId'> {
   groups: ModelCatalog['groups']
+  label?: string
+  showEffort?: boolean
+  manage?: { label: string; open: () => void }
   status?: ModelDirectoryState['status']
   error?: string | null
   failures?: ModelDirectoryState['failures']
@@ -22,11 +25,21 @@ export interface CatalogPickerProps extends Omit<IndependentPickerProps, 'sessio
   load: () => void
 }
 
-/** Model-only pickers never change reasoning effort or the current chat session. */
+/** A visual mark resolved from provider metadata, or model metadata when present. */
+export interface ModelBrandProps {
+  provider: string
+  providerName: string
+  model?: string
+  name?: string
+  size: number
+}
+
+/** Independent pickers delegate selection to the caller. */
 export interface ModelPickerService {
   Picker: ComponentType<IndependentPickerProps>
   Control: ComponentType<IndependentPickerProps>
   CatalogPicker: ComponentType<CatalogPickerProps>
+  registerBrand: (component: ComponentType<ModelBrandProps>) => () => void
 }
 
 declare module '@deepseek-ai/cordis' {

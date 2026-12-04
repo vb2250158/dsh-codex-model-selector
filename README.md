@@ -1,5 +1,9 @@
 # DSH Codex Model Selector
 
+“更多模型”采用两栏菜单：左栏选择提供商，右栏选择模型。鼠标悬停可预览，点按也能切换提供商；搜索可匹配提供商或模型。
+
+In More models, choose a provider on the left and a model on the right. Hover to preview a provider, or select it directly. Search matches providers and models.
+
 ## 0.1.18
 
 智能规则等独立设置可通过公开 `modelPickers.CatalogPicker` 复用聊天模型选择器，支持常用模型、搜索和提供商分组。调用插件提供目录和保存回调；组件不切换聊天模型。

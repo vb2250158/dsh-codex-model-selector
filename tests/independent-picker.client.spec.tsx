@@ -108,3 +108,29 @@ it('caller-owned catalogs share recent choices, more/search and provider groups 
   expect(groups[0].models[0].reasoning.defaultEffort).toBe('high')
   recents.dispose()
 })
+
+it('labeled catalogs show registered marks and leave effort saves with their caller', async () => {
+  const recents = new RecentModels(undefined, async () => Response.json({ ok: true, records: [] }))
+  const ctx = { locale: { bind: () => (key: string) => zh[key] ?? key } }
+  const { CatalogPicker, registerBrand } = createModelPickerService(ctx, recents, key => recentLocales.zh[key])
+  const release = registerBrand(({ provider, model }) => <svg data-testid={model ?? provider} />)
+  const select = vi.fn(async () => true)
+  const groups = [{ id: 'api', name: 'Provider A', models: [
+    { id: 'small', name: 'Small Model', reasoning: { efforts: [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }], defaultEffort: 'low' } },
+  ] }]
+  render(<CatalogPicker groups={groups} current={{ provider: 'api', model: 'small' }} load={() => {}} locked={false} select={select} label="模型：" showEffort />)
+  const trigger = screen.getByRole('button')
+  expect(trigger.textContent).toContain('模型：Small Model')
+  fireEvent.click(trigger)
+  await screen.findByRole('menu')
+  fireEvent.change(screen.getByRole('slider'), { target: { value: '1' } })
+  await waitFor(() => expect(select).toHaveBeenCalledWith({ provider: 'api', model: 'small', reasoningEffort: 'high' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: /模型/ }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: '更多模型' }))
+  expect(within(screen.getByRole('menuitem', { name: 'Provider A' })).getByTestId('api')).toBeTruthy()
+  expect(within(screen.getByRole('menuitemradio', { name: 'Small Model' })).getByTestId('small')).toBeTruthy()
+  release()
+  await waitFor(() => expect(screen.queryByTestId('small')).toBeNull())
+  expect(recents.getSnapshot().routes).toHaveLength(0)
+  recents.dispose()
+})
