@@ -25,6 +25,7 @@ import type { ModelSelectInjected } from '@deepseek-ai/dsh-client-ui-model-selec
 import css from './ModelSelect.module.css'
 import { routeKey, type RecentModels, type RecentState } from './recent-models.ts'
 import { recentLocales, type RecentText } from './recent-locales.ts'
+import { ModelBrand } from './ModelBrand.js'
 import type { ModelBrandProps } from './model-picker-types.js'
 const EMPTY_RECENTS: RecentState = { routes: [], loading: false, unavailable: false }
 const noSubscribe = () => () => {}
@@ -366,10 +367,8 @@ export function ModelSelect(
     return (node: HTMLButtonElement | null) => { itemRefs.current[at] = node }
   }
 
-  const mark = (group: { id: string; name: string }, model?: { id: string; name: string }) => Brand && (
-    <span className={css.brand} aria-hidden="true">
-      <Brand provider={group.id} providerName={group.name} model={model?.id} name={model?.name} size={16} />
-    </span>
+  const mark = (group: { id: string; name: string }, model?: { id: string; name: string }, size = 16) => (
+    <ModelBrand override={Brand} provider={group.id} providerName={group.name} model={model?.id} name={model?.name} size={size} />
   )
 
   const providerRow = (provider: string | null, name: string, active: boolean) => (
@@ -575,6 +574,7 @@ export function ModelSelect(
       >
         {speed?.visible && speed.tier === 'fast' && <svg className={css.triggerFast} data-fast-mode="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-12h-7V2Z" /></svg>}
         {label !== undefined && <span className={css.triggerPrefix}>{label}</span>}
+        {state.current !== null && providerLabel !== undefined && mark({ id: state.current.provider, name: providerLabel }, { id: state.current.model, name: modelLabel }, 14)}
         <span className={css.triggerLabel}>{routeLabel}</span>
         {!pickerOnly && effortLabel !== undefined && <span className={css.triggerEffort}>{effortLabel}</span>}
         <IconChevronDownOutlineRegular className={clsx(css.chevron, open && css.chevronOpen)} />

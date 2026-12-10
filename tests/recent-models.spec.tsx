@@ -86,3 +86,19 @@ it.each([{ accepted: true, draft: false, count: 1 }, { accepted: false, draft: f
   await waitFor(() => expect(recent.getSnapshot().loading).toBe(false))
   expect(recent.getSnapshot().routes).toHaveLength(count)
 })
+
+it('shows the provider logo on the current model, recent rows, and both catalog columns', async () => {
+  const recent = new RecentModels(undefined, api([route('minimax-api'), route('custom')]), () => now)
+  const models = [{ id: 'same', name: 'Same Model' }]
+  const groups = [{ id: 'minimax-api', name: 'MiniMax', models }, { id: 'custom', name: 'Custom', models }]
+  render(<ModelSelect directory={createSnapshotStore({ current: { provider: 'minimax-api', model: 'same' }, groups, status: 'ready', routable: true, failures: [], error: null })} available locked={false} load={vi.fn()} select={vi.fn()} recents={recent} pickerOnly t={key => (zh as Record<string, string>)[key] ?? key} />)
+  const trigger = screen.getByRole('button', { name: /选择模型/ })
+  expect(trigger.querySelector('[data-model-brand="minimax-api"] img')?.getAttribute('alt')).toBe('')
+  fireEvent.click(trigger)
+  await waitFor(() => expect(screen.getAllByRole('menuitemradio')).toHaveLength(2))
+  const custom = screen.getByRole('menuitemradio', { name: /Custom/ })
+  expect(custom.querySelector('[data-model-brand]')).toBeNull()
+  fireEvent.click(screen.getByRole('menuitem', { name: '更多模型' }))
+  expect(screen.getByRole('menuitem', { name: 'MiniMax' }).querySelector('[data-model-brand="minimax-api"]')).toBeTruthy()
+  expect(screen.getByRole('menuitemradio', { name: 'Same Model' }).querySelector('[data-model-brand="minimax-api"]')).toBeTruthy()
+})

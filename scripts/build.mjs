@@ -4,6 +4,7 @@ import { readFile, mkdir, writeFile, copyFile } from 'node:fs/promises'
 
 const result = await build({
   entryPoints: ['src/client.ts'], bundle: true, format: 'cjs', platform: 'browser', jsx: 'automatic', write: false,
+  loader: { '.svg': 'dataurl' },
   external: ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/*'],
   plugins: [{ name: 'css-modules', setup(builder) {
     builder.onLoad({ filter: /\.module\.css$/ }, async args => {

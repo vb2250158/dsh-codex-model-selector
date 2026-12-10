@@ -1,3 +1,8 @@
+## 0.1.20 (2026-12-10)
+
+- 为常用模型、完整目录和当前模型按钮显示提供商品牌标识。
+- Show provider logos in recent models, the full catalog, and the current-model button.
+
 ## 0.1.19 (2026-12-04)
 
 - “更多模型”按提供商和模型分为左右两栏，支持悬停预览、点按和键盘切换。

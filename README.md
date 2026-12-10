@@ -4,6 +4,10 @@
 
 In More models, choose a provider on the left and a model on the right. Hover to preview a provider, or select it directly. Search matches providers and models.
 
+常用模型、完整目录和当前模型按钮会按提供商显示品牌标识。未匹配的提供商继续使用文字名称。通过 `modelPickers.registerBrand` 注册的标识可以覆盖内置标识。
+
+Recent models, the full catalog, and the current-model button show provider logos. Unmapped providers keep their text labels. Marks registered through `modelPickers.registerBrand` can override the bundled artwork.
+
 ## 0.1.18
 
 智能规则等独立设置可通过公开 `modelPickers.CatalogPicker` 复用聊天模型选择器，支持常用模型、搜索和提供商分组。调用插件提供目录和保存回调；组件不切换聊天模型。
