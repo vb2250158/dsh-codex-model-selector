@@ -16,7 +16,7 @@ Independent settings can use `modelPickers.CatalogPicker` to share the chat mode
 
 接入字段与保存约定见 [模型选择组件 API / Picker API](docs/model-picker.md)。
 
-This release requires DSH 0.2.1-alpha.1 or a compatible 0.2 release. See [compatibility details](docs/dsh-0.2-compatibility.md).
+Version 0.1.21 supports the Windows source Web of DSH 0.3.0-rc.2. Input Assist uses the same picker service in the composer. See [DSH 0.2 compatibility](docs/dsh-0.2-compatibility.md) for the earlier host line.
 
 ## 0.1.6
 
